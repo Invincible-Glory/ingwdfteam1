@@ -18,8 +18,13 @@ export const useCategories = () => {
     { id: 'cash', name: 'Cash', emoji: '💵' },
     { id: 'kbz_pay', name: 'KBZ Pay', emoji: '📱' },
     { id: 'wave_money', name: 'Wave Money', emoji: '📱' },
-    { id: 'bank', name: 'Bank', emoji: '🏦' },
-    { id: 'card', name: 'Card', emoji: '💳' },
+    { id: 'aya_pay', name: 'AYA Pay', emoji: '📱' },
+    { id: 'mpu', name: 'MPU', emoji: '💳' },
+    { id: 'visa', name: 'Visa', emoji: '💳' },
+    { id: 'mastercard', name: 'MasterCard', emoji: '💳' },
+    { id: 'bank_transfer', name: 'Bank Transfer', emoji: '🏦' },
+    { id: 'remittance', name: 'Remittance', emoji: '💸' },
+    { id: 'salary', name: 'Salary', emoji: '💰' },
     { id: 'other', name: 'Other', emoji: '📦' }
   ])
 

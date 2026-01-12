@@ -51,14 +51,22 @@
         <div class="card income">
           <div class="card-header">
             <p>Total Income</p>
-            <button class="edit-btn" @click="openChangeIncomeModal">Change</button>
+            <div class="card-actions">
+              <button class="edit-btn" @click="openChangeIncomeModal">Change</button>
+              <button class="view-btn" @click="scrollToIncomes">View All</button>
+            </div>
           </div>
           <h3>{{ formatCurrency(totalIncome) }}</h3>
           <small>Last updated: {{ formatRelativeTime(incomeLastUpdated) }}</small>
         </div>
 
         <div class="card expense">
-          <p>Total Expense</p>
+          <div class="card-header">
+            <p>Total Expense</p>
+            <div class="card-actions">
+              <button class="view-btn" @click="scrollToExpenses">View All</button>
+            </div>
+          </div>
           <h3>{{ formatCurrency(totalExpense) }}</h3>
           <small>{{ expenses.length }} transactions</small>
         </div>
@@ -67,6 +75,30 @@
           <p>Available Balance</p>
           <h3>{{ formatCurrency(balance) }}</h3>
           <small>{{ balanceStatus.message }}</small>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="action-section">
+        <div class="action-buttons">
+          <button 
+            class="action-btn income-btn"
+            @click="openAddIncomeModal"
+            title="Add additional income"
+          >
+            <span class="btn-icon">💰</span>
+            <span class="btn-text">Add Income</span>
+          </button>
+          
+          <button 
+            class="action-btn expense-btn"
+            @click="openAddExpenseModal"
+            :disabled="balance <= 0"
+            :title="balance <= 0 ? 'No available balance' : 'Add new expense'"
+          >
+            <span class="btn-icon">💸</span>
+            <span class="btn-text">Add Expense</span>
+          </button>
         </div>
       </div>
 
@@ -129,26 +161,159 @@
         </div>
       </div>
 
-      <!-- Expense Section -->
-      <div class="expense-section">
-        <div class="section-header">
-          <h3>Expense Transactions</h3>
-          <div class="action-buttons">
-            <button 
-              class="btn-primary"
-              @click="openAddExpenseModal"
-              :disabled="balance <= 0"
-              :title="balance <= 0 ? 'No available balance' : 'Add new expense'"
-            >
-              + Add Expense
-            </button>
+      <!-- Add Income Modal -->
+      <div v-if="showAddIncomeModal" class="modal-overlay" @click="closeAddIncomeModal">
+        <div class="modal-content" @click.stop>
+          <div class="modal-header">
+            <h3>💰 Add Additional Income</h3>
+            <button class="close-btn" @click="closeAddIncomeModal">×</button>
           </div>
+          
+          <div class="modal-body">
+            <div class="current-income-info">
+              <p><strong>Current Total Income:</strong> {{ formatCurrency(totalIncome) }}</p>
+              <p><strong>Current Balance:</strong> {{ formatCurrency(balance) }}</p>
+            </div>
+
+            <!-- Income Form -->
+            <div class="form-group">
+              <label for="incomeAmount">Additional Amount (MMK) *</label>
+              <input 
+                type="number" 
+                v-model.number="newAdditionalIncome.amount" 
+                id="incomeAmount"
+                class="form-input"
+                placeholder="0"
+                min="1000"
+                step="1000"
+                @input="validateAdditionalIncome"
+              >
+              <small class="hint">Minimum: 1,000 MMK</small>
+              <div v-if="additionalIncomeError" class="error-message small">
+                {{ additionalIncomeError }}
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="incomeSource">Source (Optional)</label>
+              <input 
+                type="text" 
+                v-model="newAdditionalIncome.source" 
+                id="incomeSource"
+                class="form-input"
+                placeholder="Where did this income come from?"
+                maxlength="100"
+              >
+              <small class="hint">{{ newAdditionalIncome.source.length }}/100 characters</small>
+            </div>
+
+            <div class="form-group">
+              <label for="incomeMethod">Payment Method</label>
+              <select v-model="newAdditionalIncome.payMethod" id="incomeMethod" class="form-input">
+                <option v-for="method in paymentMethods" :key="method.id" :value="method.id">
+                  {{ method.emoji }} {{ method.name }}
+                </option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="incomeNote">Notes (Optional)</label>
+              <textarea 
+                v-model="newAdditionalIncome.note" 
+                id="incomeNote"
+                class="form-input textarea"
+                placeholder="Any additional notes about this income..."
+                rows="3"
+                maxlength="200"
+              ></textarea>
+              <small class="hint">{{ newAdditionalIncome.note.length }}/200 characters</small>
+            </div>
+
+            <div v-if="newAdditionalIncome.amount" class="new-total-info">
+              <div class="total-row">
+                <span>New Total Income:</span>
+                <span class="total-value">
+                  {{ formatCurrency(totalIncome + newAdditionalIncome.amount) }}
+                </span>
+              </div>
+            </div>
+
+            <div v-if="addIncomeError" class="error-message">
+              {{ addIncomeError }}
+            </div>
+
+            <div class="modal-actions">
+              <button class="btn-secondary" @click="closeAddIncomeModal" :disabled="isAddingIncome">
+                Cancel
+              </button>
+              <button 
+                class="btn-primary"
+                @click="saveAdditionalIncome"
+                :disabled="isAddingIncome || !newAdditionalIncome.amount || newAdditionalIncome.amount < 1000"
+              >
+                {{ isAddingIncome ? 'Adding...' : 'Add Income' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Income History Section -->
+      <div class="income-history-section" id="income-section" v-if="incomeHistory.length > 0">
+        <div class="section-header">
+          <h3>Income History</h3>
+          <span class="section-count">{{ incomeHistory.length }} records</span>
+        </div>
+
+        <div class="history-list">
+          <div 
+            v-for="income in incomeHistory" 
+            :key="income.id" 
+            class="history-item"
+            :class="income.type"
+          >
+            <div class="history-icon">
+              {{ getPaymentMethodEmoji(income.payMethod) }}
+            </div>
+            
+            <div class="history-details">
+              <div class="history-header">
+                <h4 class="history-source">
+                  {{ income.source || 'Additional Income' }}
+                  <span class="history-type">{{ income.type === 'initial' ? 'Initial Setup' : 'Additional' }}</span>
+                </h4>
+                <div class="history-amount">
+                  +{{ formatCurrency(income.amount) }}
+                </div>
+              </div>
+              
+              <div class="history-meta">
+                <span class="meta-item">
+                  {{ formatDate(income.createdAt) }}
+                </span>
+                <span class="meta-item">
+                  {{ getPaymentMethodName(income.payMethod) }}
+                </span>
+                <span v-if="income.note" class="meta-item note">
+                  📝 {{ income.note }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Expense Section -->
+      <div class="expense-section" id="expenses-section">
+        <div class="section-header">
+          <h3>Expense History</h3>
+          <span class="section-count">{{ expenses.length }} transactions</span>
         </div>
 
         <!-- Balance Warning -->
         <div v-if="balance <= 0" class="warning-message danger">
-          ⚠️ No available balance. Please update your income.
-          <button @click="openChangeIncomeModal" class="btn-warning">Update Income</button>
+          ⚠️ No available balance. Please add more income.
+          <button @click="openAddIncomeModal" class="btn-warning">Add Income</button>
         </div>
 
         <!-- Expenses Loading -->
@@ -299,7 +464,7 @@
       </div>
     </div>
 
-    <!-- No Income Set -->
+    <!-- No Income Setup -->
     <div v-else-if="!incomeLoading" class="no-income-setup">
       <div class="setup-card">
         <h3>Start Tracking Your Expenses</h3>
@@ -330,8 +495,10 @@ const {
   loading: incomeLoading,
   error: incomeError,
   lastUpdated: incomeLastUpdated,
+  incomeHistory,
   setInitialIncome,
-  changeIncome, // This is the composable function
+  changeIncome,
+  addMoreIncome,
   cleanup: cleanupIncome,
 } = useIncome(user);
 
@@ -352,27 +519,40 @@ const {
   formatRelativeTime,
   getCategoryEmoji,
   getCategoryName,
+  getCategoryColor,
   getPaymentMethodName,
+  getPaymentMethodEmoji,
   categories,
   paymentMethods,
   validateExpenseAmount: validateExpenseAmountHelper,
+  validateIncomeAmount,
   getBalanceStatus,
 } = useCategories();
 
 // ==================== UI STATE ====================
 const showIncomeSetup = ref(false);
 const showChangeIncomeModal = ref(false);
+const showAddIncomeModal = ref(false);
 const showAddExpenseModal = ref(false);
 const isSettingIncome = ref(false);
 const isChangingIncome = ref(false);
+const isAddingIncome = ref(false);
 const isAddingExpense = ref(false);
 
 // ==================== FORM DATA ====================
 const initialIncome = ref(null);
 const newIncomeAmount = ref(null);
+const newAdditionalIncome = reactive({
+  amount: null,
+  source: "",
+  payMethod: "cash",
+  note: "",
+});
 const changeIncomeError = ref(null);
+const addIncomeError = ref(null);
 const addExpenseError = ref(null);
 const amountError = ref(null);
+const additionalIncomeError = ref(null);
 
 const newExpense = reactive({
   amount: null,
@@ -461,6 +641,75 @@ const closeChangeIncomeModal = () => {
   changeIncomeError.value = null;
 };
 
+const openAddIncomeModal = () => {
+  showAddIncomeModal.value = true;
+  addIncomeError.value = null;
+  additionalIncomeError.value = null;
+  newAdditionalIncome.amount = null;
+  newAdditionalIncome.source = "";
+  newAdditionalIncome.payMethod = "cash";
+  newAdditionalIncome.note = "";
+};
+
+const validateAdditionalIncome = () => {
+  if (!newAdditionalIncome.amount) {
+    additionalIncomeError.value = null;
+    return;
+  }
+
+  const validationError = validateIncomeAmount(newAdditionalIncome.amount);
+  additionalIncomeError.value = validationError;
+};
+
+const saveAdditionalIncome = async () => {
+  console.log("Saving additional income:", newAdditionalIncome);
+
+  // Validation
+  if (!newAdditionalIncome.amount || newAdditionalIncome.amount < 1000) {
+    additionalIncomeError.value = "Please enter at least 1,000 MMK";
+    return;
+  }
+
+  isAddingIncome.value = true;
+  addIncomeError.value = null;
+
+  try {
+    const result = await addMoreIncome(
+      newAdditionalIncome.amount,
+      newAdditionalIncome.source,
+      newAdditionalIncome.payMethod,
+      newAdditionalIncome.note
+    );
+
+    // Reset form
+    newAdditionalIncome.amount = null;
+    newAdditionalIncome.source = "";
+    newAdditionalIncome.payMethod = "cash";
+    newAdditionalIncome.note = "";
+    additionalIncomeError.value = null;
+
+    showAddIncomeModal.value = false;
+
+    // Show success
+    alert(`✅ Added ${formatCurrency(result.amount)} to your income!`);
+  } catch (error) {
+    console.error("Error adding income:", error);
+    addIncomeError.value = error.message || "Failed to add income";
+  } finally {
+    isAddingIncome.value = false;
+  }
+};
+
+const closeAddIncomeModal = () => {
+  showAddIncomeModal.value = false;
+  newAdditionalIncome.amount = null;
+  newAdditionalIncome.source = "";
+  newAdditionalIncome.payMethod = "cash";
+  newAdditionalIncome.note = "";
+  addIncomeError.value = null;
+  additionalIncomeError.value = null;
+};
+
 // ==================== EXPENSE FUNCTIONS ====================
 const validateExpenseAmount = () => {
   if (!newExpense.amount) {
@@ -477,8 +726,8 @@ const validateExpenseAmount = () => {
 
 const openAddExpenseModal = () => {
   if (balance.value <= 0) {
-    alert("Please update your income first - no available balance");
-    openChangeIncomeModal();
+    alert("Please add more income first - no available balance");
+    openAddIncomeModal();
     return;
   }
 
@@ -559,6 +808,20 @@ const closeAddExpenseModal = () => {
   amountError.value = null;
 };
 
+const scrollToExpenses = () => {
+  const element = document.getElementById('expenses-section');
+  if (element) {
+    element.scrollIntoView({ behavior: 'smooth' });
+  }
+};
+
+const scrollToIncomes = () => {
+  const element = document.getElementById('income-section');
+  if (element) {
+    element.scrollIntoView({ behavior: 'smooth' });
+  }
+};
+
 // ==================== CLEANUP ====================
 onUnmounted(() => {
   cleanupIncome();
@@ -618,7 +881,12 @@ onUnmounted(() => {
   margin-bottom: 10px;
 }
 
-.edit-btn {
+.card-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.edit-btn, .add-btn, .view-btn {
   background: rgba(255, 255, 255, 0.2);
   border: 1px solid rgba(255, 255, 255, 0.3);
   color: white;
@@ -626,15 +894,76 @@ onUnmounted(() => {
   border-radius: 6px;
   cursor: pointer;
   font-size: 14px;
+  transition: background 0.2s;
 }
 
-.edit-btn:hover {
+.add-btn {
+  background: rgba(255, 255, 255, 0.3);
+  font-weight: bold;
+}
+
+.edit-btn:hover, .add-btn:hover, .view-btn:hover {
   background: rgba(255, 255, 255, 0.3);
 }
 
 .card h3 {
   margin: 10px 0;
   font-size: 24px;
+}
+
+/* Action Section */
+.action-section {
+  margin-bottom: 30px;
+}
+
+.action-buttons {
+  display: flex;
+  gap: 20px;
+  justify-content: center;
+}
+
+.action-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 15px 30px;
+  border: none;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  min-width: 180px;
+}
+
+.income-btn {
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: white;
+}
+
+.expense-btn {
+  background: linear-gradient(135deg, #ef4444, #dc2626);
+  color: white;
+}
+
+.action-btn:hover:not(:disabled) {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.2);
+}
+
+.action-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.btn-icon {
+  font-size: 20px;
+}
+
+.btn-text {
+  flex: 1;
+  text-align: center;
 }
 
 /* Change Income Modal */
@@ -670,6 +999,146 @@ onUnmounted(() => {
   color: #6b7280;
 }
 
+/* New Total Info */
+.new-total-info {
+  background: #d1fae5;
+  padding: 12px;
+  border-radius: 8px;
+  margin: 15px 0;
+  border-left: 4px solid #10b981;
+}
+
+.total-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.total-value {
+  font-weight: 700;
+  color: #059669;
+  font-size: 18px;
+}
+
+/* Income History Section */
+.income-history-section {
+  background: white;
+  border-radius: 12px;
+  padding: 24px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+  margin-bottom: 30px;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.history-item {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 16px;
+  background: #f8fafc;
+  border-radius: 10px;
+  border-left: 4px solid #059669;
+  transition: all 0.2s;
+}
+
+.history-item.initial {
+  border-left-color: #3b82f6;
+}
+
+.history-item.additional {
+  border-left-color: #10b981;
+}
+
+.history-item:hover {
+  background: #f1f5f9;
+  transform: translateX(4px);
+}
+
+.history-icon {
+  font-size: 24px;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: rgba(5, 150, 105, 0.1);
+  border-radius: 50%;
+}
+
+.history-details {
+  flex: 1;
+  min-width: 0;
+}
+
+.history-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 15px;
+  margin-bottom: 8px;
+}
+
+.history-source {
+  margin: 0;
+  font-size: 16px;
+  color: #1f2937;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.history-type {
+  background: rgba(5, 150, 105, 0.1);
+  color: #059669;
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.history-item.initial .history-type {
+  background: rgba(59, 130, 246, 0.1);
+  color: #3b82f6;
+}
+
+.history-amount {
+  font-size: 18px;
+  font-weight: 700;
+  color: #059669;
+  flex-shrink: 0;
+}
+
+.history-meta {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  color: #6b7280;
+  font-size: 13px;
+}
+
+.meta-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.meta-item.note {
+  background: rgba(0, 0, 0, 0.05);
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
 /* Warning Messages */
 .warning-message {
   padding: 12px;
@@ -697,7 +1166,7 @@ onUnmounted(() => {
 }
 
 .btn-warning:hover {
-  background: #b91c1c;
+  background: #b91c1b;
 }
 
 /* Balance Display */
@@ -726,6 +1195,23 @@ onUnmounted(() => {
 
 .balance-value.remaining {
   color: #1e40af;
+}
+
+/* Section Styles */
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.section-count {
+  background: #e5e7eb;
+  color: #6b7280;
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 /* Modal Styles */
@@ -788,7 +1274,8 @@ onUnmounted(() => {
 }
 
 .form-input,
-select.form-input {
+select.form-input,
+textarea.form-input {
   width: 100%;
   padding: 10px;
   border: 2px solid #e5e7eb;
@@ -798,10 +1285,16 @@ select.form-input {
 }
 
 .form-input:focus,
-select.form-input:focus {
+select.form-input:focus,
+textarea.form-input:focus {
   outline: none;
   border-color: #4f46e5;
   box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+}
+
+textarea.form-input {
+  resize: vertical;
+  min-height: 80px;
 }
 
 .hint {
@@ -882,26 +1375,6 @@ select.form-input:focus {
   border-radius: 12px;
   padding: 24px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
-}
-
-.section-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
-  flex-wrap: wrap;
-  gap: 15px;
-}
-
-.section-header h3 {
-  margin: 0;
-  font-size: 20px;
-  color: #1f2937;
-}
-
-.action-buttons .btn-primary {
-  width: auto;
-  padding: 10px 20px;
 }
 
 .loading-expenses {
@@ -1114,26 +1587,45 @@ select.form-input:focus {
     gap: 15px;
   }
 
-  .section-header {
+  .card-actions {
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .action-buttons {
     flex-direction: column;
     align-items: stretch;
   }
 
-  .action-buttons .btn-primary {
+  .action-btn {
     width: 100%;
+    justify-content: center;
   }
 
-  .expense-header {
+  .section-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .section-count {
+    align-self: flex-start;
+  }
+
+  .expense-header,
+  .history-header {
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
   }
 
-  .expense-amount {
+  .expense-amount,
+  .history-amount {
     align-self: flex-end;
   }
 
-  .expense-meta {
+  .expense-meta,
+  .history-meta {
     flex-wrap: wrap;
     gap: 12px;
   }
