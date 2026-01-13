@@ -37,14 +37,6 @@ const handleLogout = () => {
             </span>
           </a>
         </li>
-        <li >
-          <a href="#">
-            <span class="icon">💳</span>
-            <span class="text">
-              <router-link to = "/account"> Account</router-link>
-            </span>
-          </a>
-        </li>
       </ul>
 
       <div class="nav-user">
